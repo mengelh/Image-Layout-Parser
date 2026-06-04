@@ -1,47 +1,45 @@
 # Image Layout Parser API
 
-REST API zur automatischen Erkennung von Dokumenten-Layout-Regionen (Text, Titel, Tabellen, Bilder etc.) aus JPG/PNG-Buchseiten.
+A REST API for automatic document layout detection. Receives JPG/PNG page images and returns a list of detected regions (text blocks, titles, tables, figures, etc.) as JSON.
 
-Basiert auf **[surya](https://github.com/VikParuchuri/surya)** (Modell `vikp/surya_layout3`) und läuft GPU-beschleunigt via Docker.
+Built on **[surya](https://github.com/VikParuchuri/surya)** (`vikp/surya_layout3`) and runs GPU-accelerated inside Docker.
 
 ---
 
 ## Features
 
-- `POST /detect` — Bild hochladen, JSON mit Regionen zurückbekommen
-- `GET /health` — Healthcheck
-- GPU-Unterstützung (NVIDIA CUDA 12.1)
-- Modell-Download automatisch beim ersten Start von HuggingFace
-- Persistenter Modell-Cache via Docker Volume
+- `POST /detect` — upload an image, get back structured layout regions as JSON
+- `GET /health` — service health and configuration check
+- GPU acceleration via NVIDIA CUDA 12.1
+- Model weights downloaded automatically on first start from HuggingFace
+- Persistent model cache via Docker volume (no re-download on restart)
 
-## Erkannte Regionen
+## Detected Region Types
 
-| Label | Bedeutung |
+| Label | Description |
 |---|---|
-| `Text` | Fließtext-Block |
-| `Title` | Haupttitel |
-| `Section-header` | Abschnitts-Überschrift |
-| `Table` | Tabelle |
-| `Picture` | Abbildung / Bild |
-| `Caption` | Bildunterschrift |
-| `Page-header` | Seitenkopf |
-| `Page-footer` | Seitenfuß |
-| `Footnote` | Fußnote |
-| `Formula` | Mathematische Formel |
-| `List-item` | Listeneintrag |
+| `Text` | Body text block |
+| `Title` | Main title |
+| `Section-header` | Section heading |
+| `Table` | Table |
+| `Picture` | Figure / image |
+| `Caption` | Figure caption |
+| `Page-header` | Page header |
+| `Page-footer` | Page footer |
+| `Footnote` | Footnote |
+| `Formula` | Mathematical formula |
+| `List-item` | List entry |
 
 ---
 
-## Voraussetzungen
+## Requirements
 
-- Docker Desktop mit **NVIDIA Container Toolkit**
-- NVIDIA GPU (getestet: RTX 4070 SUPER, 12 GB VRAM)
-- NVIDIA Treiber ≥ 525
+- Docker Desktop with **NVIDIA Container Toolkit** enabled
+- NVIDIA GPU (tested: RTX 4070 SUPER, 12 GB VRAM)
+- NVIDIA driver ≥ 525
 
-NVIDIA Container Toolkit installieren (einmalig):
+Install NVIDIA Container Toolkit (once, Linux):
 ```bash
-# Windows: über Docker Desktop Settings → Resources → GPU
-# Linux:
 distribution=$(. /etc/os-release; echo $ID$VERSION_ID)
 curl -s -L https://nvidia.github.io/nvidia-docker/gpgkey | sudo apt-key add -
 curl -s -L https://nvidia.github.io/nvidia-docker/$distribution/nvidia-docker.list \
@@ -50,25 +48,23 @@ sudo apt-get update && sudo apt-get install -y nvidia-container-toolkit
 sudo systemctl restart docker
 ```
 
+On Windows: enable GPU in Docker Desktop → Settings → Resources → GPU.
+
 ---
 
 ## Quickstart
 
 ```bash
-# Image bauen und starten
 docker compose up --build
-
-# Beim ersten Start: ~500 MB Modell-Download von HuggingFace (einmalig)
-# Danach sofort verfügbar via Volume-Cache
 ```
 
-Service läuft auf **Port 5060**.
+On first start, ~500 MB of model weights are downloaded from HuggingFace (one-time only). The service is then available on **port 5060**.
 
 ---
 
-## API-Nutzung
+## Usage
 
-### Healthcheck
+### Health check
 
 ```bash
 curl http://localhost:5060/health
@@ -78,15 +74,15 @@ curl http://localhost:5060/health
 {"status": "ok", "backend": "surya", "threshold": 0.5}
 ```
 
-### Layout-Erkennung
+### Detect layout regions
 
 ```bash
 curl -X POST \
-  -F "file=@buchseite.jpg" \
+  -F "file=@page.jpg" \
   http://localhost:5060/detect
 ```
 
-**Antwort:**
+**Response:**
 
 ```json
 [
@@ -107,58 +103,59 @@ curl -X POST \
 ]
 ```
 
-### Python-Client
+### Python client example
 
 ```python
 import requests
 
-with open("buchseite.jpg", "rb") as f:
+with open("page.jpg", "rb") as f:
     response = requests.post(
         "http://localhost:5060/detect",
-        files={"file": ("buchseite.jpg", f, "image/jpeg")},
+        files={"file": ("page.jpg", f, "image/jpeg")},
     )
 
 for region in response.json():
-    print(f"{region['type']:20s} score={region['score']:.2f}  bbox={region['bbox']}")
+    print(f"{region['type']:20s}  score={region['score']:.2f}  bbox={region['bbox']}")
 ```
 
 ---
 
-## Konfiguration
+## Configuration
 
-Umgebungsvariablen in `docker-compose.yml` oder per `.env`:
+Set via environment variables or in `docker-compose.yml`:
 
-| Variable | Standard | Beschreibung |
+| Variable | Default | Description |
 |---|---|---|
-| `SCORE_THRESHOLD` | `0.5` | Mindest-Konfidenz (0–1). Regionen darunter werden gefiltert. |
-| `HF_HOME` | `/models` | Pfad für HuggingFace Model-Cache im Container |
+| `SCORE_THRESHOLD` | `0.5` | Minimum confidence score (0–1). Regions below this are excluded. |
+| `HF_HOME` | `/models` | HuggingFace model cache path inside the container |
 
-Beispiel mit höherem Threshold:
+Example — stricter threshold:
 ```bash
 SCORE_THRESHOLD=0.7 docker compose up
 ```
 
 ---
 
-## Projektstruktur
+## Project Structure
 
 ```
 layout-api/
-├── Dockerfile            # PyTorch 2.3.1 + CUDA 12.1 Base Image
-├── docker-compose.yml    # GPU-Zugriff, Port 5060, Model-Cache Volume
+├── Dockerfile            # PyTorch 2.3.1 + CUDA 12.1 base image
+├── docker-compose.yml    # GPU access, port 5060, model cache volume
 ├── requirements.txt      # fastapi, uvicorn, surya-ocr, Pillow
 └── app/
-    └── main.py           # FastAPI App — POST /detect, GET /health
+    └── main.py           # FastAPI app — POST /detect, GET /health
 ```
 
 ---
 
-## CPU-Betrieb (ohne GPU)
+## Running Without a GPU (CPU mode)
 
-In `docker-compose.yml` den `deploy`-Block entfernen:
+Remove the `deploy` block from `docker-compose.yml`:
 
 ```yaml
-# deploy:          ← diese Zeilen löschen
+# delete these lines:
+# deploy:
 #   resources:
 #     reservations:
 #       devices:
@@ -167,22 +164,23 @@ In `docker-compose.yml` den `deploy`-Block entfernen:
 #           capabilities: [gpu]
 ```
 
-Und in `Dockerfile` das Base-Image wechseln:
+And swap the base image in `Dockerfile`:
+
 ```dockerfile
 FROM python:3.11-slim
 ```
 
-Inferenz-Zeit steigt auf ~5–30 Sekunden pro Seite.
+Inference time increases to roughly 5–30 seconds per page.
 
 ---
 
-## Technische Details
+## Technical Details
 
 | | |
 |---|---|
-| **Modell** | `vikp/surya_layout3` (HuggingFace) |
+| **Model** | `vikp/surya_layout3` (HuggingFace) |
 | **Framework** | surya-ocr 0.6.3 + PyTorch 2.3.1 |
 | **CUDA** | 12.1 + cuDNN 8 |
 | **API** | FastAPI + uvicorn |
 | **Port** | 5060 |
-| **Inferenz (GPU)** | ~100–300 ms pro Seite |
+| **Inference (GPU)** | ~100–300 ms per page |
