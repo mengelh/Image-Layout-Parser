@@ -1,0 +1,23 @@
+services:
+  layout-api:
+    build: .
+    # Erreichbar im LAN unter: http://192.168.1.203:5060
+    ports:
+      - "0.0.0.0:5060:5060"
+    volumes:
+      # HuggingFace Model-Cache — beim ersten Start ~500 MB Download
+      - model_cache:/models
+    environment:
+      SCORE_THRESHOLD: "${SCORE_THRESHOLD:-0.5}"
+      HF_HOME: "/models"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+volumes:
+  model_cache:

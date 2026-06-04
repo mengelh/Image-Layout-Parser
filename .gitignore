@@ -1,0 +1,12 @@
+# Testbilder
+test_page.jpg
+*.jpg
+*.png
+
+# Python
+__pycache__/
+*.py[cod]
+.env
+
+# Docker
+.docker/
